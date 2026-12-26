@@ -10,10 +10,11 @@ from aqt.utils import restoreGeom, saveGeom, tooltip
 from aqt.webview import AnkiWebView
 
 from . import scene_player
+from .media import PAD
 from .movies import resolve_movie
 from .notetype import NOTETYPE_NAME
 from .video import ClipVideo
-from .youtube import embed_url, video_id_from_ref
+from .youtube import video_id_from_ref
 
 ADDON = mw.addonManager.addonFromModule(__name__)
 
@@ -37,17 +38,34 @@ def is_movie_card(card: Card) -> bool:
 YOUTUBE_PAGE = """
 <style>
   html, body { margin: 0; height: 100%; overflow: hidden; background: #000; }
-  iframe { display: block; width: 100%; height: 100%; border: 0; }
+  body { display: flex; flex-direction: column; }
+  #player { flex: 1; min-height: 0; }
+  #player iframe { display: block; width: 100%; height: 100%; border: 0; }
+  #message { padding: 8px 12px; color: #fb923c; text-align: center;
+             font: 600 14px system-ui, sans-serif; }
+  #message:empty { display: none; }
 </style>
+<div id="player"></div>
+<div id="message" role="status"></div>
 <script>
-  function clearMoment() { document.querySelector("iframe")?.remove(); }
-  function showMoment(url) {
-    clearMoment();
-    const frame = document.createElement("iframe");
-    frame.allow = "autoplay; encrypted-media";
-    frame.allowFullscreen = true;
-    frame.src = url;
-    document.body.append(frame);
+  let youtube = null;
+  let currentId = null;
+
+  function showMessage(text) { document.getElementById("message").textContent = text; }
+
+  function clearMoment() {
+    youtube?.destroy();
+    youtube = currentId = null;
+    showMessage("");
+  }
+
+  function showMoment(videoId, start, end, pad) {
+    if (videoId !== currentId) {   // only reload when the video changes
+      clearMoment();
+      currentId = videoId;
+      youtube = DTYouTube.create(document.getElementById("player"), videoId, pad, showMessage);
+    }
+    youtube.playLine(start, end);
   }
 </script>
 """
@@ -96,7 +114,7 @@ class YouTubeMomentWindow(QDialog):
 
         self.web = AnkiWebView(parent=self, title="doubletake_youtube_moment")
         self.web.setPlaybackRequiresGesture(False)   # let the video start by itself
-        self.web.stdHtml(YOUTUBE_PAGE, context=self)
+        self.web.stdHtml(YOUTUBE_PAGE, js=[f"/_addons/{ADDON}/web/youtube.js"], context=self)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.addWidget(self.web)
@@ -106,7 +124,7 @@ class YouTubeMomentWindow(QDialog):
 
     def play(self, video_id: str, start: float, end: float) -> None:
         self.show()
-        self.web.eval(f"showMoment({json.dumps(embed_url(video_id, start, end))});")
+        self.web.eval(f"showMoment({json.dumps(video_id)}, {start}, {end}, {PAD});")
 
     def reject(self) -> None:
         """Runs when the window closes, including with Esc (which skips closeEvent)."""

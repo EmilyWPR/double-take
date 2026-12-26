@@ -46,6 +46,7 @@ BODY = """
     <div id="gutter-x" class="gutter"></div>
     <div id="gutter-y" class="gutter"></div>
     <section id="now">
+      <div id="message" role="status"></div>
       <div id="line-number"></div>
       <div id="sentence"></div>
       <div id="translation"></div>
@@ -119,7 +120,8 @@ class ScenePlayer(QDialog):
         layout.addWidget(self.web)
 
         base = f"/_addons/{ADDON}/web"
-        self.web.stdHtml(BODY, css=[f"{base}/player.css"], js=[f"{base}/player.js"],
+        self.web.stdHtml(BODY, css=[f"{base}/player.css"],
+                         js=[f"{base}/youtube.js", f"{base}/player.js"],
                          context=self)
         
         config = mw.addonManager.getConfig(ADDON) or {}
