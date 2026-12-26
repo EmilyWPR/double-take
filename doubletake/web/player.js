@@ -11,6 +11,7 @@ let youtubeId = null;
 let pad = 0;              // extra seconds on each side of a line
 let ytPlayer = null;
 let ytReady = false;
+let ytState = null;       // the player's latest YT.PlayerState
 let ytPending = null;     // a line chosen before the player was ready
 let stopAt = null;        // where the current line ends, in seconds
 let seekDone = false;     // false until the player reports a time before stopAt
@@ -52,8 +53,11 @@ function setupYouTube() {
       width: "100%",
       height: "100%",
       videoId: youtubeId,
-      playerVars: { rel: 0, playsinline: 1 },
-      events: { onReady: onYouTubeReady },
+      playerVars: { rel: 0, playsinline: 1, controls: 0, disablekb: 1, fs: 0 },
+      events: {
+        onReady: onYouTubeReady,
+        onStateChange: (event) => { ytState = event.data; },
+      },
     });
   };
   const script = document.createElement("script");
@@ -73,14 +77,16 @@ function playYouTube(line) {
     return;
   }
   ytPending = null;
-  stopAt = line.end + pad;
+  stopAt = null;  // forget the previous line's stop before seeking
   seekDone = false;
   ytPlayer.seekTo(Math.max(0, line.start - pad), true);
   ytPlayer.playVideo();
+  stopAt = line.end + pad;
 }
 
 function checkYouTubeStop() {
-  if (stopAt === null) return;
+  // Pausing while it's still buffering can leave the picture black, so wait for the next check
+  if (stopAt === null || ytState !== YT.PlayerState.PLAYING) return;
   const time = ytPlayer.getCurrentTime();
   if (time < stopAt) {
     seekDone = true;
