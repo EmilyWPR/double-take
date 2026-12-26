@@ -6,10 +6,10 @@ window.DTYouTube = (() => {
   const MAX_RETRIES = 3;       // per playLine request
   const HTML5_ERROR = 5;       // playback error; a new player may get past it
 
-  // YouTube often sends a new player only about the first minute of a video, so a
-  // jump past that stalls. Playing the start for a few seconds first sometimes helps.
-  const DIRECT_LIMIT = 45;     // lines starting before this (in seconds) play right away
-  const WARM_UP = 5000;        // ms a new player must have played before a later line
+  // YouTube often sends a player only about the first minute of a video, and trying
+  // again rarely helps. Lines starting after this many seconds get one try, with the
+  // "Open on YouTube" button shown right away.
+  const EARLY_LIMIT = 45;
 
   let apiPromise = null;
 
@@ -70,14 +70,12 @@ window.DTYouTube = (() => {
     let destroyed = false;
     let blocked = null;     // {message, removed} for a permanent error, once there is one
     let stuck = false;      // it failed to play a line; only a new player can recover
-    let played = 0;         // ms this player has spent playing
-    let lastCheck = null;   // when check() last saw it playing
+    let playsLate = false;  // it has played a line past EARLY_LIMIT, so others will work too
 
     // The current line
     let line = null;        // {from, stopAt} in seconds, or null when there's nothing to play
     let retries = 0;
     let gaveUp = false;     // all retries failed
-    let warmingUp = false;  // playing something else, muted, before jumping to the line
     let started = false;    // the line has begun playing
     let seekDone = false;   // false until the player reports a time before stopAt
     let lastTime = null;
@@ -127,9 +125,7 @@ window.DTYouTube = (() => {
       ready = false;
       state = null;
       stuck = false;
-      warmingUp = false;
-      played = 0;
-      lastCheck = null;
+      playsLate = false;
     }
 
     function onReady() {
@@ -139,11 +135,7 @@ window.DTYouTube = (() => {
 
     function onStateChange(event) {
       state = event.data;
-      if (warmingUp) {
-        if (state === YT.PlayerState.ENDED) jumpToLine();
-      } else if (state === YT.PlayerState.PLAYING) {
-        lineStarted();
-      }
+      if (state === YT.PlayerState.PLAYING) lineStarted();
     }
 
     function onError(event) {
@@ -169,63 +161,48 @@ window.DTYouTube = (() => {
 
     function playLine(start, end) {
       clearTimers();  // forget the previous line, including its retries and stop time
-      endWarmUp();
       line = null;
       const from = Math.max(0, start - pad);
       if (blocked) {
         showBlocked(from);
         return;
       }
-      onMessage("");
       line = { from, stopAt: end + pad };
       retries = 0;
       gaveUp = false;
+      if (isLate() && !playsLate) {
+        onMessage("YouTube often can't play lines after the first minute here.",
+                  watchUrl(videoId, from));
+      } else {
+        onMessage("");
+      }
       startLine();
+    }
+
+    function isLate() {
+      return line.from > EARLY_LIMIT;
     }
 
     function startLine() {
       clearTimers();
       started = false;
-      if (stuck) removePlayer();  // loading the video again in a stuck player doesn't help
-      if (!ready) {
-        startTimer = setTimeout(retry, START_TIMEOUT);
-        ensurePlayer();  // onReady calls startLine again
-      } else if (line.from > DIRECT_LIMIT && played < WARM_UP) {
-        warmingUp = true;  // check() jumps to the line when it's done
-        startTimer = setTimeout(retry, WARM_UP + START_TIMEOUT);
-        if (retries === 0) {
-          onMessage("Playing the start of the video first, so YouTube can jump to this line…",
-                    watchUrl(videoId, line.from));
-        }
-        player.mute();
-        player.playVideo();
-      } else {
-        jumpToLine();
-      }
-    }
-
-    function endWarmUp() {
-      if (!warmingUp) return;
-      warmingUp = false;
-      player.unMute();
-    }
-
-    function jumpToLine() {
-      clearTimers();
-      warmingUp = false;
-      player.unMute();  // always, since YouTube may remember a replaced player's mute
       seekDone = false;
       lastTime = null;
+      if (stuck) removePlayer();  // loading the video again in a stuck player doesn't help
       startTimer = setTimeout(retry, START_TIMEOUT);
-      player.seekTo(line.from, true);
-      player.playVideo();
+      if (ready) {
+        player.seekTo(line.from, true);
+        player.playVideo();
+      } else {
+        ensurePlayer();  // onReady calls startLine again
+      }
     }
 
     function retry() {
       if (retryTimer) return;  // already waiting to try again
       clearTimers();
       stuck = true;
-      if (retries >= MAX_RETRIES) {
+      if (isLate() || retries >= MAX_RETRIES) {
         // Keep the line, so that if the video starts late it still stops at the end
         gaveUp = true;
         onMessage("YouTube couldn't play this line. Press Replay to try again.",
@@ -241,6 +218,7 @@ window.DTYouTube = (() => {
     function lineStarted() {
       started = true;
       stuck = false;
+      if (line && isLate()) playsLate = true;
       clearTimers();
       onMessage("");
     }
@@ -248,15 +226,7 @@ window.DTYouTube = (() => {
     // Runs about every 100 ms and pauses the video at the end of the line
     function check() {
       // Pausing while it's still buffering can leave the picture black, so wait for the next check
-      const playing = ready && state === YT.PlayerState.PLAYING;
-      const now = performance.now();
-      if (playing && lastCheck !== null) played += now - lastCheck;
-      lastCheck = playing ? now : null;
-      if (!playing || !line || retryTimer) return;
-      if (warmingUp) {
-        if (played >= WARM_UP) jumpToLine();
-        return;
-      }
+      if (!line || retryTimer || !ready || state !== YT.PlayerState.PLAYING) return;
       const time = player.getCurrentTime();
       // A short seek may not cause a state change, so also notice when the line is moving
       if (!started && lastTime !== null && time > lastTime
@@ -276,7 +246,6 @@ window.DTYouTube = (() => {
 
     function stop() {
       clearTimers();
-      endWarmUp();
       line = null;
       if (ready) player.pauseVideo();
     }
