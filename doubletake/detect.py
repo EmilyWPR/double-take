@@ -24,6 +24,23 @@ def deck_name_from_media(media_path: str) -> str:
     title = re.sub(r"[._:]+", " ", base).strip()   # ":" would create extra sub-decks
     return f"Movies::{title}"
 
+
+def youtube_deck_name(video_id: str) -> str:
+    """"tXWKjdfgCM4" -> "Movies::YouTube tXWKjdfgCM4"."""
+    return f"Movies::YouTube {video_id}"
+
+
+def escape_search(text: str) -> str:
+    """Escape Anki's special search characters so text is matched literally.
+
+    _ and * are wildcards. The backslash goes first, so the ones added for the
+    other characters aren't escaped again.
+    """
+    for char in ("\\", '"', "_", "*"):
+        text = text.replace(char, "\\" + char)
+    return text
+
+
 def scene_deck_name(deck_name: str, number: int, total: int) -> str:
     """"Movies::Sintel", 3, 120 -> "Movies::Sintel::Scene 003" (sorts correctly)."""
     width = max(2, len(str(total)))

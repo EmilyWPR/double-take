@@ -13,13 +13,14 @@ from aqt.webview import AnkiWebView
 from aqt.operations import QueryOp
 
 from .clips import cut_clip_for_note
-from .media import find_ffmpeg
+from .media import PAD, find_ffmpeg
 from .movies import is_audio_only, resolve_movie
 
 from .notetype import NOTETYPE_NAME
 from .ratings import status_from_tags, tags_with_status
 from .video import ClipVideo
 from .movies import resolve_movie
+from .youtube import video_id_from_ref
 
 ADDON = mw.addonManager.addonFromModule(__name__)
 SOUND_RE = re.compile(r"\[sound:(.+?)\]")
@@ -92,15 +93,19 @@ def load_lines(deck_name: str) -> list[dict]:
 
 
 class ScenePlayer(QDialog):
-    def __init__(self, deck_name: str, lines: list[dict], movie_path: str | None, start_note_id: int | None = None) -> None:
+    def __init__(self, deck_name: str, lines: list[dict], movie_path: str | None, start_note_id: int | None = None,
+                 youtube_id: str | None = None) -> None:
         super().__init__(mw)
         self.setWindowTitle(f"Double Take – {deck_name}")
         self.resize(1200, 800)
         self.lines = lines
         self.movie_path = movie_path
+        self.youtube_id = youtube_id   # played by JavaScript, not from here
 
         self.web = AnkiWebView(parent=self, title="doubletake_scene_player")
         self.web.set_bridge_command(self.on_bridge_cmd, self)
+        if youtube_id:
+            self.web.setPlaybackRequiresGesture(False)   # let JavaScript start the video
 
         # The video is a child of the web view, so it floats on top of the page
         self.video: ClipVideo | None = None
@@ -121,7 +126,10 @@ class ScenePlayer(QDialog):
         payload = {
             "title": deck_name,
             "lines": lines,
-            "hasVideo": movie_path is not None and not is_audio_only(movie_path),
+            "hasVideo": youtube_id is not None or (
+                movie_path is not None and not is_audio_only(movie_path)),
+            "youtubeId": youtube_id,
+            "pad": PAD,
             "layout": config.get("player_layout", "corner"),
             "startId": start_note_id,
             "autoplay": start_note_id is not None,
@@ -212,6 +220,8 @@ class ScenePlayer(QDialog):
         av_player.stop_and_clear_queue()  # don't keep playing after the window closes
         if self.video:
             self.video.stop()
+        if self.youtube_id:
+            self.web.eval("stopYouTube();")   # closing only hides the page
         super().closeEvent(event)
 
     def has_note(self, note_id: int) -> bool:
@@ -238,6 +248,13 @@ def find_movie(deck_name: str) -> str | None:
         return None
     return resolve_movie(html.unescape(mw.col.get_note(nids[0])["MediaFile"]))
 
+def find_youtube(deck_name: str) -> str | None:
+    """The YouTube video ID for this deck, or None if it isn't from YouTube."""
+    nids = mw.col.find_notes(f'"deck:{deck_name}" "note:{NOTETYPE_NAME}"')
+    if not nids:
+        return None
+    return video_id_from_ref(html.unescape(mw.col.get_note(nids[0])["MediaFile"]))
+
 def open_scene_player(deck_name: str | None = None,
                       start_note_id: int | None = None) -> None:
     global _player
@@ -252,5 +269,7 @@ def open_scene_player(deck_name: str | None = None,
         return
     if _player:
         _player.close()   # only one Scene Player at a time
-    _player = ScenePlayer(deck_name, lines, find_movie(deck_name), start_note_id)
+    youtube_id = find_youtube(deck_name)
+    movie_path = None if youtube_id else find_movie(deck_name)
+    _player = ScenePlayer(deck_name, lines, movie_path, start_note_id, youtube_id)
     _player.show()

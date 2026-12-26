@@ -6,11 +6,24 @@ let hasVideo = false;
 let videoOn = true;
 let sizes = { x: 65, y: 55 };  // left column width and video height, in percent
 
+// YouTube mode only (youtubeId stays null for local files)
+let youtubeId = null;
+let pad = 0;              // extra seconds on each side of a line
+let ytPlayer = null;
+let ytReady = false;
+let ytState = null;       // the player's latest YT.PlayerState
+let ytPending = null;     // a line chosen before the player was ready
+let stopAt = null;        // where the current line ends, in seconds
+let seekDone = false;     // false until the player reports a time before stopAt
+
 // Called from Python with the scene's data
 function loadScene(data) {
   lines = data.lines;
   hasVideo = data.hasVideo;
-  videoOn = data.showVideo;
+  youtubeId = data.youtubeId;
+  pad = data.pad;
+  // YouTube mode has no Hide video button, so a saved "hidden" must not apply there
+  videoOn = data.showVideo || Boolean(youtubeId);
   layout = data.layout || "corner";
   sizes = data.sizes || sizes;
   const start = lines.findIndex((l) => l.id === data.startId);
@@ -25,7 +38,69 @@ function loadScene(data) {
   new ResizeObserver(reportVideoRect).observe(document.getElementById("video-slot"));
   window.addEventListener("resize", reportVideoRect);
 
+  if (youtubeId) setupYouTube();
   if (data.autoplay) select(current);  // opened from a card: play its line right away
+}
+
+// Load YouTube's player API, which calls onYouTubeIframeAPIReady when it's done
+function setupYouTube() {
+  document.getElementById("app").classList.add("youtube");
+  const target = document.createElement("div");  // YouTube swaps this for its iframe
+  document.getElementById("video-slot").append(target);
+
+  window.onYouTubeIframeAPIReady = () => {
+    ytPlayer = new YT.Player(target, {
+      width: "100%",
+      height: "100%",
+      videoId: youtubeId,
+      playerVars: { rel: 0, playsinline: 1, controls: 0, disablekb: 1, fs: 0 },
+      events: {
+        onReady: onYouTubeReady,
+        onStateChange: (event) => { ytState = event.data; },
+      },
+    });
+  };
+  const script = document.createElement("script");
+  script.src = "https://www.youtube.com/iframe_api";
+  document.head.append(script);
+  setInterval(checkYouTubeStop, 100);
+}
+
+function onYouTubeReady() {
+  ytReady = true;
+  if (ytPending) playYouTube(ytPending);
+}
+
+function playYouTube(line) {
+  if (!ytReady) {
+    ytPending = line;  // onYouTubeReady plays it
+    return;
+  }
+  ytPending = null;
+  stopAt = null;  // forget the previous line's stop before seeking
+  seekDone = false;
+  ytPlayer.seekTo(Math.max(0, line.start - pad), true);
+  ytPlayer.playVideo();
+  stopAt = line.end + pad;
+}
+
+function checkYouTubeStop() {
+  // Pausing while it's still buffering can leave the picture black, so wait for the next check
+  if (stopAt === null || ytState !== YT.PlayerState.PLAYING) return;
+  const time = ytPlayer.getCurrentTime();
+  if (time < stopAt) {
+    seekDone = true;
+  } else if (seekDone) {  // otherwise it's still the old position, from before the seek
+    ytPlayer.pauseVideo();
+    stopAt = null;
+  }
+}
+
+// Called from Python when the window closes
+function stopYouTube() {
+  ytPending = null;
+  stopAt = null;
+  if (ytReady) ytPlayer.pauseVideo();
 }
 
 function applyLayout() {
@@ -144,7 +219,8 @@ function render() {
 function select(i) {
   current = Math.max(0, Math.min(i, lines.length - 1));
   render();
-  pycmd(`play:${current}`);  // ask Python to play this line's clip
+  if (youtubeId) playYouTube(lines[current]);
+  else pycmd(`play:${current}`);  // ask Python to play this line's clip
 }
 
 function rate(status) {

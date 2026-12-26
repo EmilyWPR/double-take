@@ -7,9 +7,11 @@ from aqt.qt import (QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayo
                     QHBoxLayout, QLabel, QLineEdit, QPushButton, QVBoxLayout, QWidget)
 from aqt.utils import qconnect
 
-from .detect import deck_name_from_media, find_subtitles
+from .detect import (deck_name_from_media, escape_search, find_subtitles,
+                     youtube_deck_name)
 from .notetype import NOTETYPE_NAME
 from .subtitles import load_srt, prepare
+from .youtube import media_ref, parse_video_id
 
 ADDON = __name__.split(".")[0]  # this add-on's folder name, needed for config
 LANGUAGES = [("Spanish", "es"), ("Chinese, simplified", "zh"), ("Chinese, traditional", "zh-TW"), ("Japanese", "ja"),
@@ -28,6 +30,7 @@ class ImportSettings:
     native_path: str
     lang: str
     deck_name: str
+    video_id: str | None  # set for a YouTube link, None for a local file
 
 
 class ImportDialog(QDialog):
@@ -39,6 +42,7 @@ class ImportDialog(QDialog):
 
         # --- Widgets ---
         self.media_edit = QLineEdit()
+        self.media_edit.setPlaceholderText("A video or audio file, or a YouTube link")
         self.target_edit = QLineEdit()
         self.native_edit = QLineEdit()
         self.native_edit.setPlaceholderText("Optional")
@@ -81,6 +85,7 @@ class ImportDialog(QDialog):
         layout.addWidget(self.buttons)
 
         # --- Signals: re-check the form whenever anything changes ---
+        qconnect(self.media_edit.textChanged, self.on_media_changed)
         for edit in (self.media_edit, self.target_edit, self.native_edit, self.deck_edit):
             qconnect(edit.textChanged, self.validate)
         qconnect(self.lang_combo.currentTextChanged, self.on_language_changed)
@@ -106,17 +111,24 @@ class ImportDialog(QDialog):
             return self.lang_combo.currentData()
         return text.strip().lower()
 
+    def video_id(self) -> str | None:
+        """The video ID if the media field holds a YouTube link, otherwise None."""
+        return parse_video_id(self.media_edit.text())
+
     # ---------- Slots ----------
+
+    def on_media_changed(self) -> None:
+        """Links are pasted, not browsed for, so fill in the form as soon as one appears."""
+        if self.video_id():
+            self.clear_autofilled()
+            self.autofill()
 
     def browse_media(self) -> None:
         path, _ = QFileDialog.getOpenFileName(self, "Choose the movie or audio file", "", MEDIA_FILTER)
         if path:
             # Drop what was filled in for the previous movie (unless the user
             # changed it), so autofill() can fill in this movie's instead
-            self.clear_autofilled_subtitles()
-            if self.auto_deck and self.deck_edit.text() == self.auto_deck:
-                self.deck_edit.clear()
-                self.auto_deck = None
+            self.clear_autofilled()
             self.media_edit.setText(path)
             self.autofill()
 
@@ -137,6 +149,13 @@ class ImportDialog(QDialog):
         self.autofill()
         self.validate()
 
+    def clear_autofilled(self) -> None:
+        """Empty every field that still holds what autofill() put there."""
+        self.clear_autofilled_subtitles()
+        if self.auto_deck and self.deck_edit.text() == self.auto_deck:
+            self.deck_edit.clear()
+            self.auto_deck = None
+
     def clear_autofilled_subtitles(self) -> None:
         """Empty subtitle fields that still hold what autofill() put there.
 
@@ -150,7 +169,16 @@ class ImportDialog(QDialog):
             self.auto_native = None
 
     def autofill(self) -> None:
-        """Fill empty fields using files that sit next to the movie."""
+        """Fill empty fields using files that sit next to the movie.
+
+        A YouTube link has no files next to it, so only the deck name is filled in.
+        """
+        video_id = self.video_id()
+        if video_id:
+            if not self.deck_edit.text():
+                self.auto_deck = youtube_deck_name(video_id)
+                self.deck_edit.setText(self.auto_deck)
+            return
         media = self.media_edit.text().strip()
         if not os.path.isfile(media):
             return
@@ -172,8 +200,8 @@ class ImportDialog(QDialog):
     def validate(self) -> None:
         """Only enable Import when the form makes sense, and say what's missing."""
         problems = []
-        if not os.path.isfile(self.media_edit.text().strip()):
-            problems.append("Choose a movie or audio file.")
+        if not os.path.isfile(self.media_edit.text().strip()) and not self.video_id():
+            problems.append("Choose a movie or audio file, or paste a YouTube link.")
         if not os.path.isfile(self.target_edit.text().strip()):
             problems.append("Choose subtitles in the movie's language.")
         native = self.native_edit.text().strip()
@@ -226,18 +254,17 @@ class ImportDialog(QDialog):
             native_path=self.native_edit.text().strip(),
             lang=self.current_lang(),
             deck_name=self.deck_edit.text().strip(),
+            video_id=self.video_id(),
         )
 
     def already_imported(self) -> str | None:
         """Name of a deck that already has cards from this movie, or None."""
-        name = os.path.basename(self.media_edit.text().strip())
+        video_id = self.video_id()
+        name = media_ref(video_id) if video_id else os.path.basename(self.media_edit.text().strip())
         if not name:
             return None
         # MediaFile is stored HTML-escaped (& -> &amp;), so search for it that way.
-        # Then escape what Anki's search treats specially: _ and * are wildcards.
-        stored = html.escape(name)
-        for char in ("\\", "*", "_", '"'):
-            stored = stored.replace(char, "\\" + char)
+        stored = escape_search(html.escape(name))
         nids = mw.col.find_notes(f'"note:{NOTETYPE_NAME}" "MediaFile:{stored}"')
         if not nids:
             return None

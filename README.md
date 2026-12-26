@@ -11,15 +11,16 @@ Double Take is a free, open-source Anki add-on for learning a language from the 
 - **Scene Player.** Watch a scene with the original line and its translation, jump to any line, replay it, and rate it, all inside Anki.
 - **Movie moments in reviews.** During review, "Watch the moment" plays the card's line from the movie, and "Open in Scene Player" jumps to that line in its scene.
 - **Works with audio files too:** podcasts, audiobooks, and course recordings.
-- **Cards work on your phone.** Each saved card has a normal audio clip, so it plays on AnkiMobile and AnkiDroid.
+- **YouTube links.** Use a YouTube video instead of a file. It plays through YouTube's own player, so nothing is downloaded.
+- **Cards work on your phone.** Each card saved from a video or audio file has a normal audio clip, so it plays on AnkiMobile and AnkiDroid. YouTube cards have no clip.
 - **Any language.** Chinese, Japanese, and Thai lines are joined without spaces, and sentence endings like 。？！ and ؟ are recognized.
-- **Offline and private.** Your files never leave your computer.
+- **Private.** Your files never leave your computer, and everything except YouTube videos works offline.
 
 ## Requirements
 
 - **Anki desktop.** Tested with Anki 26.09.3 (Python 3.13, Qt 6.11). Older versions may work but are untested.
-- **ffmpeg**, installed and available from the command line. Double Take uses it to cut audio clips. See Installation below.
-- **A video or audio file** you legally have on your computer. Video: .mp4, .mkv, .webm, .avi, .mov. Audio: .mp3, .m4a, .wav, .ogg, .flac.
+- **ffmpeg**, installed and available from the command line. Double Take uses it to cut audio clips. See Installation below. Not needed for YouTube imports.
+- **A video or audio file** you legally have on your computer, or a YouTube link. Video: .mp4, .mkv, .webm, .avi, .mov. Audio: .mp3, .m4a, .wav, .ogg, .flac.
 - **Subtitles** in the language you're learning, as an .srt file. Subtitles in your own language are optional and give each card a translation. No subtitles? See "No subtitles? Use Subtitle Edit" below.
 
 Double Take has been tested on Windows. macOS and Linux should work but haven't been tested yet.
@@ -72,7 +73,7 @@ Open **Tools → Double Take: Import movie…** The **Import** button stays gray
 
 | Field | What to choose |
 | --- | --- |
-| Movie or audio file | The video or audio file. It stays where it is; Double Take never copies it. |
+| Movie or audio file | The video or audio file, or a YouTube link. A file stays where it is; Double Take never copies it. |
 | Language of the movie | Pick from the list or type any language code, such as `fr` or `ko`. |
 | Subtitles in that language | An .srt file in the language you're learning. Required. |
 | Subtitles in your language | An .srt file used for translations. Optional. |
@@ -147,6 +148,25 @@ AnkiMobile and AnkiDroid can't run add-ons, so the buttons don't appear there. Y
 
 If you make lines into flashcards outside the Scene Player, for example by unsuspending them in Browse, they won't have audio clips yet. Run **Tools → Double Take: Create missing clips** to add them.
 
+## Using YouTube videos
+
+Paste a YouTube link, like `https://www.youtube.com/watch?v=VIDEO_ID`, into the movie field of the import window. Double Take plays the video through YouTube's own embedded player, so nothing is downloaded.
+
+1. Write or get an .srt file with your lines, timed to the video. End each line with a period, or lines close together may be joined into one card.
+2. Open **Tools → Double Take: Import movie…** and paste the link.
+3. Choose the subtitle files with **Browse…** (automatic detection only works for files), check the deck name, and click **Import**.
+
+The Scene Player and **Watch the moment** then play each line from YouTube.
+
+**Not just for languages.** Each subtitle line can be anything you want to remember from a video: a dance move, a martial arts technique, a chess opening. Write a description as the subtitle text and the name in the translation file, then use **Hide translation** to quiz yourself.
+
+**Limits:**
+- Needs an internet connection.
+- No audio clips, so YouTube cards don't play anything on AnkiMobile or AnkiDroid.
+- Lines stop working if the video is removed or its owner turns off embedding.
+- **Hide video** isn't available for YouTube.
+- After you click inside the YouTube player, keyboard shortcuts go to YouTube. Click anywhere else in the Scene Player to use them again.
+
 ## No subtitles? Use Subtitle Edit
 
 Double Take needs an .srt file for the language you're learning. [Subtitle Edit](https://github.com/SubtitleEdit/subtitleedit) is a free, open-source subtitle editor that can make one for you, plus fix and convert the ones you have.
@@ -191,7 +211,7 @@ Open **Tools → Add-ons**, select Double Take, and click **Config**. Most setti
 
 ## Legal use
 
-Double Take is a study tool for media you already have. It works only with files on your computer. It does not download, decrypt, or record anything from streaming services, and it does not support copy-protected (DRM) files.
+Double Take is a study tool for media you already have and for YouTube videos. It works with files on your computer, and plays YouTube videos only through YouTube's own embedded player. It does not download, decrypt, or record anything from streaming services, and it does not support copy-protected (DRM) files.
 
 - **Use media you legally have.** Bring your own legally obtained files.
 - **Keep movie decks to yourself.** Decks with clips from copyrighted films or shows are for personal study. Don't share them on AnkiWeb Shared Decks or elsewhere.
@@ -213,6 +233,8 @@ This section is general information, not legal advice.
 | A card has no audio | Run **Tools → Double Take: Create missing clips**. |
 | Every line appears twice | The movie was imported twice. Delete the extra deck. |
 | Chinese text turns into nonsense characters | Pick the right Chinese option when importing: Chinese, simplified or Chinese, traditional. Older subtitle files use a different encoding for each. |
+| A YouTube video says it's unavailable | The video was removed, made private, or its owner turned off embedding. These lines can't play anymore. |
+| Keyboard shortcuts stop working in the Scene Player | You clicked inside the YouTube player. Click anywhere else in the window. |
 
 ## Contributing
 
@@ -257,6 +279,7 @@ On macOS or Linux, use `python3.13 -m venv .venv` and `source .venv/bin/activate
 | `subtitles.py` | Parses, cleans, and merges subtitles; matches translations; splits scenes. No Anki code. |
 | `media.py` | Builds ffmpeg commands and clip names. |
 | `detect.py` | Finds subtitle files and builds deck names. |
+| `youtube.py` | Reads YouTube links and builds embed links. No Anki code. |
 | `ratings.py` | Status tags for understood and missed lines. |
 | `importer.py`, `import_dialog.py` | The import window and creating notes. |
 | `notetype.py` | The Double Take note type and card template. |
