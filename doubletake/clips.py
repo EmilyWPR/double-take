@@ -10,6 +10,7 @@ from aqt.utils import showWarning, tooltip
 from .media import FfmpegNotFound, audio_clip_args, clip_name, cut_audio, find_ffmpeg
 from .movies import resolve_movie
 from .notetype import NOTETYPE_NAME
+from .youtube import PREFIX
 
 
 def cut_clip_for_note(col: Collection, note: Note, movie_path: str, ffmpeg: str) -> bool:
@@ -33,8 +34,10 @@ def create_missing_clips() -> None:
         showWarning(str(e))
         return
 
-    # "Audio:" with nothing after it means "the Audio field is empty"
-    nids = mw.col.find_notes(f'"note:{NOTETYPE_NAME}" "Audio:" -is:suspended')
+    # "Audio:" with nothing after it means "the Audio field is empty".
+    # YouTube notes are left out: there's no local file to cut a clip from.
+    nids = mw.col.find_notes(
+        f'"note:{NOTETYPE_NAME}" "Audio:" -is:suspended -"MediaFile:{PREFIX}*"')
     if not nids:
         tooltip("Every saved line already has a clip.")
         return

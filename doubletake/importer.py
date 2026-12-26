@@ -12,6 +12,7 @@ from .notetype import ensure_note_type
 from .subtitles import (attach_translations, load_srt, merge_into_sentences,
                         prepare, split_into_scenes)
 from .detect import scene_deck_name
+from .youtube import media_ref
 
 def update_progress(done: int, total: int, cutting: bool) -> None:
     # The background thread can't touch the UI, so it asks the main thread to
@@ -20,9 +21,13 @@ def update_progress(done: int, total: int, cutting: bool) -> None:
         lambda: mw.progress.update(label=f"{label} {done}/{total}",
                                    value=done, max=total))
 
-def build_notes(col: Collection, media_path: str, target_path: str, native_path: str,
-                lang: str, native_lang: str, deck_name: str, ffmpeg: str, start_suspended: bool, cut_clips: bool) -> OpChanges:
-    """Runs in a background thread. Must not touch any UI."""
+def build_notes(col: Collection, media_path: str, media_file: str, target_path: str, native_path: str,
+                lang: str, native_lang: str, deck_name: str, ffmpeg: str | None, start_suspended: bool, cut_clips: bool) -> OpChanges:
+    """Runs in a background thread. Must not touch any UI.
+
+    media_file is what goes in each note's MediaFile field. media_path and ffmpeg
+    are only used when cut_clips is true.
+    """
     sentences = merge_into_sentences(prepare(load_srt(target_path, lang)), lang=lang)
 
     translations = [""] * len(sentences)
@@ -43,7 +48,7 @@ def build_notes(col: Collection, media_path: str, target_path: str, native_path:
             note["Start"] = f"{sentence.start:.3f}"
             note["End"] = f"{sentence.end:.3f}"
             note["Scene"] = str(scene_number)
-            note["MediaFile"] = html.escape(os.path.basename(media_path))
+            note["MediaFile"] = html.escape(media_file)
 
             if cut_clips:
                 #cut the clip unless it already exists from an earlier import
@@ -69,28 +74,37 @@ def build_notes(col: Collection, media_path: str, target_path: str, native_path:
 
 
 def start_import() -> None:
-    try:
-        ffmpeg = find_ffmpeg()
-    except FfmpegNotFound as e:
-        showWarning(str(e))
-        return
-
     dialog = ImportDialog(mw)
     if not dialog.exec():   # exec() waits until the window closes; False means Cancel
         return
     s = dialog.settings()
     addon = __name__.split(".")[0]
     config = mw.addonManager.getConfig(addon) or {}
-    config.setdefault("media_paths", {})[os.path.basename(s.media_path)] = s.media_path
-    mw.addonManager.writeConfig(addon, config)
     start_suspended = config.get("start_suspended", True)
     native_lang = config.get("native_language", "en")
 
-    # Cut every clip now only if lines won't wait in a suspended library
-    cut_clips = not (start_suspended and config.get("clips_for_saved_only", True))
+    # Cut every clip now only if lines won't wait in a suspended library.
+    # YouTube videos have no local file to cut from.
+    cut_clips = (s.video_id is None
+                 and not (start_suspended and config.get("clips_for_saved_only", True)))
+
+    ffmpeg = None
+    if cut_clips:
+        try:
+            ffmpeg = find_ffmpeg()
+        except FfmpegNotFound as e:
+            showWarning(str(e))
+            return
+
+    if s.video_id:
+        media_file = media_ref(s.video_id)
+    else:
+        media_file = os.path.basename(s.media_path)
+        config.setdefault("media_paths", {})[media_file] = s.media_path
+        mw.addonManager.writeConfig(addon, config)
 
     CollectionOp(
         parent=mw,
-        op=lambda col: build_notes(col, s.media_path, s.target_path, s.native_path,
+        op=lambda col: build_notes(col, s.media_path, media_file, s.target_path, s.native_path,
                                    s.lang, native_lang, s.deck_name, ffmpeg, start_suspended, cut_clips),
     ).success(lambda _: tooltip("Import finished")).run_in_background()

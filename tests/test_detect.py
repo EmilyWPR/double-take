@@ -1,4 +1,5 @@
-from doubletake.detect import deck_name_from_media, find_subtitles, scene_deck_name
+from doubletake.detect import (deck_name_from_media, escape_search, find_subtitles,
+                               scene_deck_name, youtube_deck_name)
 
 
 def test_finds_matching_subtitles(tmp_path):
@@ -25,6 +26,27 @@ def test_returns_none_when_nothing_matches(tmp_path):
 def test_deck_name_from_file_name():
     assert deck_name_from_media("C:/movies/El.Laberinto_del_Fauno.mkv") == \
         "Movies::El Laberinto del Fauno"
+
+
+def test_youtube_deck_name():
+    assert youtube_deck_name("tXWKjdfgCM4") == "Movies::YouTube tXWKjdfgCM4"
+
+
+def test_youtube_deck_name_keeps_underscores():
+    assert youtube_deck_name("a_b-c_d1234") == "Movies::YouTube a_b-c_d1234"
+
+
+def test_escape_search_leaves_plain_text_alone():
+    assert escape_search("Sintel.2010.720p.mkv") == "Sintel.2010.720p.mkv"
+
+
+def test_escape_search_escapes_underscores_in_video_id():
+    assert escape_search("youtube:a_b-c_d1234") == r"youtube:a\_b-c\_d1234"
+
+
+def test_escape_search_escapes_each_special_character_once():
+    assert escape_search('\\ " _ *') == r'\\ \" \_ \*'
+
 
 def test_scene_names_use_two_digits_for_small_movies():
     assert scene_deck_name("Movies::X", 3, 40) == "Movies::X::Scene 03"

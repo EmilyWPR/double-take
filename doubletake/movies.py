@@ -3,6 +3,8 @@ import os
 from aqt import mw
 from aqt.qt import QFileDialog
 
+from .youtube import PREFIX
+
 ADDON = mw.addonManager.addonFromModule(__name__)
 MEDIA_FILTER = "Media (*.mp4 *.mkv *.webm *.avi *.mov *.mp3 *.m4a *.wav *.ogg *.flac)"
 AUDIO_EXTENSIONS = {".mp3", ".m4a", ".wav", ".ogg", ".flac"}
@@ -16,6 +18,8 @@ def is_audio_only(path: str) -> bool:
 def resolve_movie(name: str) -> str | None:
     """Full path for a movie filename, asking the user once if it's unknown."""
     if not name or name in _declined:
+        return None
+    if name.startswith(PREFIX):   # a YouTube video has no local file to find
         return None
 
     config = mw.addonManager.getConfig(ADDON) or {}
