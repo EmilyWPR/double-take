@@ -12,7 +12,7 @@ Double Take is a free, open-source Anki add-on for learning a language from the 
 - **Movie moments in reviews.** During review, "Watch the moment" plays the card's line from the movie, and "Open in Scene Player" jumps to that line in its scene.
 - **Works with audio files too:** podcasts, audiobooks, and course recordings.
 - **YouTube links.** Use a YouTube video instead of a file. It plays through YouTube's own player, so nothing is downloaded.
-- **Cards work on your phone.** Each saved card has a normal audio clip, so it plays on AnkiMobile and AnkiDroid.
+- **Cards work on your phone.** Each card saved from a video or audio file has a normal audio clip, so it plays on AnkiMobile and AnkiDroid. YouTube cards have no clip.
 - **Any language.** Chinese, Japanese, and Thai lines are joined without spaces, and sentence endings like 。？！ and ؟ are recognized.
 - **Private.** Your files never leave your computer, and everything except YouTube videos works offline.
 
@@ -279,6 +279,7 @@ On macOS or Linux, use `python3.13 -m venv .venv` and `source .venv/bin/activate
 | `subtitles.py` | Parses, cleans, and merges subtitles; matches translations; splits scenes. No Anki code. |
 | `media.py` | Builds ffmpeg commands and clip names. |
 | `detect.py` | Finds subtitle files and builds deck names. |
+| `youtube.py` | Reads YouTube links and builds embed links. No Anki code. |
 | `ratings.py` | Status tags for understood and missed lines. |
 | `importer.py`, `import_dialog.py` | The import window and creating notes. |
 | `notetype.py` | The Double Take note type and card template. |
