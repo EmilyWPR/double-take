@@ -14,13 +14,13 @@ Double Take is a free, open-source Anki add-on for learning a language from the 
 - **YouTube links.** Use a YouTube video instead of a file. It plays through YouTube's own player, so nothing is downloaded.
 - **Cards work on your phone.** Each saved card has a normal audio clip, so it plays on AnkiMobile and AnkiDroid.
 - **Any language.** Chinese, Japanese, and Thai lines are joined without spaces, and sentence endings like 。？！ and ؟ are recognized.
-- **Offline and private.** Your files never leave your computer.
+- **Private.** Your files never leave your computer, and everything except YouTube videos works offline.
 
 ## Requirements
 
 - **Anki desktop.** Tested with Anki 26.09.3 (Python 3.13, Qt 6.11). Older versions may work but are untested.
 - **ffmpeg**, installed and available from the command line. Double Take uses it to cut audio clips. See Installation below. Not needed for YouTube imports.
-- **A video or audio file** you legally have on your computer. Video: .mp4, .mkv, .webm, .avi, .mov. Audio: .mp3, .m4a, .wav, .ogg, .flac.
+- **A video or audio file** you legally have on your computer, or a YouTube link. Video: .mp4, .mkv, .webm, .avi, .mov. Audio: .mp3, .m4a, .wav, .ogg, .flac.
 - **Subtitles** in the language you're learning, as an .srt file. Subtitles in your own language are optional and give each card a translation. No subtitles? See "No subtitles? Use Subtitle Edit" below.
 
 Double Take has been tested on Windows. macOS and Linux should work but haven't been tested yet.
@@ -73,7 +73,7 @@ Open **Tools → Double Take: Import movie…** The **Import** button stays gray
 
 | Field | What to choose |
 | --- | --- |
-| Movie or audio file | The video or audio file. It stays where it is; Double Take never copies it. |
+| Movie or audio file | The video or audio file, or a YouTube link. A file stays where it is; Double Take never copies it. |
 | Language of the movie | Pick from the list or type any language code, such as `fr` or `ko`. |
 | Subtitles in that language | An .srt file in the language you're learning. Required. |
 | Subtitles in your language | An .srt file used for translations. Optional. |
@@ -152,7 +152,7 @@ If you make lines into flashcards outside the Scene Player, for example by unsus
 
 Paste a YouTube link, like `https://www.youtube.com/watch?v=VIDEO_ID`, into the movie field of the import window. Double Take plays the video through YouTube's own embedded player, so nothing is downloaded.
 
-1. Write or get an .srt file with your lines, timed to the video.
+1. Write or get an .srt file with your lines, timed to the video. End each line with a period, or lines close together may be joined into one card.
 2. Open **Tools → Double Take: Import movie…** and paste the link.
 3. Choose the subtitle files with **Browse…** (automatic detection only works for files), check the deck name, and click **Import**.
 
@@ -211,7 +211,7 @@ Open **Tools → Add-ons**, select Double Take, and click **Config**. Most setti
 
 ## Legal use
 
-Double Take is a study tool for media you already have. It works only with files on your computer. It does not download, decrypt, or record anything from streaming services, and it does not support copy-protected (DRM) files.
+Double Take is a study tool for media you already have and for YouTube videos. It works with files on your computer, and plays YouTube videos only through YouTube's own embedded player. It does not download, decrypt, or record anything from streaming services, and it does not support copy-protected (DRM) files.
 
 - **Use media you legally have.** Bring your own legally obtained files.
 - **Keep movie decks to yourself.** Decks with clips from copyrighted films or shows are for personal study. Don't share them on AnkiWeb Shared Decks or elsewhere.
