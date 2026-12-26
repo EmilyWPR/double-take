@@ -44,6 +44,8 @@ YOUTUBE_PAGE = """
   #message { padding: 8px 12px; color: #fb923c; text-align: center;
              font: 600 14px system-ui, sans-serif; }
   #message:empty { display: none; }
+  .open-youtube { display: inline-block; margin: 4px; padding: 4px 10px; border-radius: 8px;
+                  border: 1px solid currentColor; color: inherit; text-decoration: none; }
 </style>
 <div id="player"></div>
 <div id="message" role="status"></div>
@@ -51,7 +53,9 @@ YOUTUBE_PAGE = """
   let youtube = null;
   let currentId = null;
 
-  function showMessage(text) { document.getElementById("message").textContent = text; }
+  function showMessage(text, url) {
+    DTYouTube.showMessage(document.getElementById("message"), text, url);
+  }
 
   function clearMoment() {
     youtube?.destroy();

@@ -36,7 +36,7 @@ function setupYouTube(videoId, pad) {
   document.getElementById("app").classList.add("youtube");
   const message = document.getElementById("message");
   youtube = DTYouTube.create(document.getElementById("video-slot"), videoId, pad,
-                             (text) => { message.textContent = text; });
+                             (text, url) => DTYouTube.showMessage(message, text, url));
 }
 
 // Called from Python when the window closes
