@@ -62,7 +62,9 @@ window.DTYouTube = (() => {
 
   // onMessage(text, url) gets plain text to show next to (never on top of) the player,
   // or "" to clear it. url is a YouTube page to offer with it, or undefined.
-  function create(container, videoId, pad, onMessage) {
+  // Set options.lateLines in a normal browser, where lines past EARLY_LIMIT are
+  // treated like any other.
+  function create(container, videoId, pad, onMessage, options = {}) {
     let player = null;
     let current = null;     // identifies the player whose events count
     let ready = false;
@@ -180,7 +182,7 @@ window.DTYouTube = (() => {
     }
 
     function isLate() {
-      return line.from > EARLY_LIMIT;
+      return !options.lateLines && line.from > EARLY_LIMIT;
     }
 
     function startLine() {

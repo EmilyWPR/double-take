@@ -9,7 +9,7 @@ from urllib.parse import urlsplit
 import pytest
 
 from doubletake import companion
-from doubletake.companion import CompanionServer
+from doubletake.companion import CompanionServer, play_message
 
 TIMEOUT = 5
 
@@ -64,6 +64,18 @@ def wait_until(condition):
     while not condition():
         assert time.monotonic() < deadline, "timed out"
         time.sleep(0.02)
+
+
+def test_play_message():
+    assert play_message("a_b-c_d1234", 12.5, 14.25, "Movies::Demo") == {
+        "type": "play", "videoId": "a_b-c_d1234", "start": 12.5, "end": 14.25,
+        "pad": 0.25, "title": "Movies::Demo"}
+
+
+def test_play_message_title_is_optional():
+    assert play_message("a_b-c_d1234", 0, 1) == {
+        "type": "play", "videoId": "a_b-c_d1234", "start": 0, "end": 1,
+        "pad": 0.25, "title": ""}
 
 
 def test_request_without_token_is_refused(server):

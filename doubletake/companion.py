@@ -17,6 +17,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
+from .media import PAD
+
 HOST = "127.0.0.1"
 KEEP_ALIVE = 15      # seconds between keep-alives on an event stream
 PENDING_TTL = 30     # seconds a message waits for a page to connect
@@ -27,6 +29,12 @@ STATIC_FILES = {     # the only files the server will ever send
     "companion.html": "text/html; charset=utf-8",
     "youtube.js": "application/javascript; charset=utf-8",
 }
+
+
+def play_message(video_id: str, start: float, end: float, title: str = "") -> dict:
+    """The message that makes the browser page play one line. Times are in seconds."""
+    return {"type": "play", "videoId": video_id, "start": start, "end": end,
+            "pad": PAD, "title": title}
 
 
 class _Client:

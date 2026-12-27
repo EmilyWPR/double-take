@@ -2,34 +2,108 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
 <title>Double Take</title>
 <link rel="icon" href="data:,">
 <style>
-  body { margin: 0; padding: 24px; background: #16191f; color: #eef1f4;
-         font: 16px/1.5 system-ui, sans-serif; }
-  h1 { margin: 0 0 8px; font-size: 20px; }
-  #status { color: #b9c0cb; }
-  #messages { padding-left: 24px; overflow-wrap: anywhere; }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 16px; background: #16191f; color: #eef1f4;
+         font: 16px/1.5 system-ui, sans-serif; text-align: center; }
+  /* As wide as fits, but short enough to keep the text and button below it in view */
+  #player { width: min(100%, 1280px, max(320px, (100vh - 220px) * 16 / 9));
+            aspect-ratio: 16 / 9; margin: 0 auto 16px; background: #000; }
+  #player iframe { display: block; width: 100%; height: 100%; border: 0; }
+  h1 { margin: 0; font-size: 20px; overflow-wrap: anywhere; }
+  p { margin: 8px 0; }
+  h1:empty, p:empty { display: none; }
+  #status { color: #b9c0cb; font-size: 14px; }
+  #message { color: #fb923c; font-weight: 600; }
+  button { font: inherit; font-weight: 600; min-height: 44px; padding: 0 20px;
+           border: 0; border-radius: 8px; background: #e8a317; color: #1b1f27; cursor: pointer; }
+  .open-youtube { display: inline-block; margin: 4px; padding: 4px 12px; border-radius: 8px;
+                  border: 1px solid currentColor; color: inherit; text-decoration: none; }
 </style>
 </head>
 <body>
-<h1>Double Take</h1>
+<div id="player"></div>
+<h1 id="title"></h1>
 <p id="status" role="status">Connecting to Anki…</p>
-<ol id="messages"></ol>
+<p id="message" role="status"></p>
+<button id="start">Start playback</button>
 <script>
-  const status = document.getElementById("status");
-  // location.search holds the secret token, which every request needs
-  const events = new EventSource("/events" + location.search);
+  const byId = (id) => document.getElementById(id);
+  let youtube = null;    // the current video's controller (see youtube.js)
+  let currentId = null;
+  let clicked = false;   // browsers block sound until the user has clicked on the page
+  let pending = null;    // a play message that arrived before that click
 
-  events.onopen = () => { status.textContent = "Connected to Anki"; };
-  events.onerror = () => {
-    status.textContent = "Disconnected: play a line in Anki to reopen";
+  function showMessage(text, url) {
+    DTYouTube.showMessage(byId("message"), text, url);
+    const link = byId("message").querySelector("a");
+    if (link) {          // keep this page open, since Anki is connected to it
+      link.target = "_blank";
+      link.rel = "noopener";
+    }
+  }
+
+  function play(message) {
+    if (message.videoId !== currentId) {
+      youtube?.destroy();
+      showMessage("");
+      currentId = message.videoId;
+      youtube = DTYouTube.create(byId("player"), currentId, message.pad, showMessage,
+                                 { lateLines: true });
+    }
+    youtube.playLine(message.start, message.end);
+  }
+
+  function onAnkiMessage(message) {
+    if (message.type === "play") {
+      byId("title").textContent = message.title;
+      if (clicked) {
+        play(message);
+      } else {
+        pending = message;
+        showMessage("Click Start playback to play this line");
+      }
+    } else if (message.type === "stop") {
+      if (pending) {
+        pending = null;
+        showMessage("");
+      }
+      youtube?.stop();
+    }
+  }
+
+  document.addEventListener("click", () => {
+    clicked = true;
+    byId("start").hidden = true;
+    if (pending) {
+      const message = pending;
+      pending = null;
+      showMessage("");
+      play(message);
+    }
+  }, { once: true });
+
+  function connect() {
+    // location.search holds the secret token, which every request needs
+    const events = new EventSource("/events" + location.search);
+    events.onopen = () => { byId("status").textContent = "Connected to Anki"; };
+    events.onerror = () => {
+      byId("status").textContent = "Disconnected: play a line in Anki to reopen";
+    };
+    events.onmessage = (event) => onAnkiMessage(JSON.parse(event.data));
+  }
+
+  // Connect only once youtube.js is ready, so no message arrives too early
+  const script = document.createElement("script");
+  script.src = "/static/youtube.js" + location.search;
+  script.onload = connect;
+  script.onerror = () => {
+    byId("status").textContent = "Disconnected: play a line in Anki to reopen";
   };
-  events.onmessage = (event) => {
-    const item = document.createElement("li");
-    item.textContent = event.data;
-    document.getElementById("messages").append(item);
-  };
+  document.head.append(script);
 </script>
 </body>
 </html>
