@@ -1,4 +1,4 @@
-from aqt import mw
+from aqt import gui_hooks, mw
 from aqt.qt import QAction
 from aqt.utils import qconnect
 
@@ -6,6 +6,7 @@ from aqt.utils import qconnect
 
 def setup() -> None:
     from .clips import create_missing_clips
+    from .companion import shutdown
     from .importer import start_import  # imported here so tests don't load UI code
     from .scene_player import open_scene_player
     from .review import setup_review_hooks
@@ -21,6 +22,7 @@ def setup() -> None:
         mw.form.menuTools.addAction(action)
 
     setup_review_hooks()  # add buttons and JS message handler to review screen
+    gui_hooks.profile_will_close.append(shutdown)  # stop the companion server, if it's running
 
 
 if mw is not None:

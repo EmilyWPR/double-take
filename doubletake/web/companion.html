@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Double Take</title>
+<link rel="icon" href="data:,">
+<style>
+  body { margin: 0; padding: 24px; background: #16191f; color: #eef1f4;
+         font: 16px/1.5 system-ui, sans-serif; }
+  h1 { margin: 0 0 8px; font-size: 20px; }
+  #status { color: #b9c0cb; }
+  #messages { padding-left: 24px; overflow-wrap: anywhere; }
+</style>
+</head>
+<body>
+<h1>Double Take</h1>
+<p id="status" role="status">Connecting to Anki…</p>
+<ol id="messages"></ol>
+<script>
+  const status = document.getElementById("status");
+  // location.search holds the secret token, which every request needs
+  const events = new EventSource("/events" + location.search);
+
+  events.onopen = () => { status.textContent = "Connected to Anki"; };
+  events.onerror = () => {
+    status.textContent = "Disconnected: play a line in Anki to reopen";
+  };
+  events.onmessage = (event) => {
+    const item = document.createElement("li");
+    item.textContent = event.data;
+    document.getElementById("messages").append(item);
+  };
+</script>
+</body>
+</html>
