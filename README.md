@@ -105,7 +105,7 @@ Both are warnings only; you can still import.
 
 Click a movie deck or one of its scenes, then open **Tools → Double Take: Scene Player**. You can also open it from a card during review (see the next section). The first time, Double Take asks where the movie file is and remembers it on this computer. Cancel to use the audio clips only.
 
-The current line and its translation are shown under the video, and every line in the scene is listed on the right. Click any line to play it; playback pauses at the end of the sentence.
+The current line and its translation are shown under the video, and every line in the scene is listed on the right. Click any line to play it; playback pauses at the end of the sentence. YouTube lines play in your browser instead, so there is no video in the Scene Player (see Using YouTube videos).
 
 ### Rating lines
 
@@ -124,7 +124,7 @@ Ratings are saved as tags (`doubletake::understood` and `doubletake::missed`), s
 
 - **Video in corner / Wide video** switches between the video at the top left with the line list running full height, and a wide video across the top.
 - **Drag the handles** between the panels to resize them.
-- **Hide video** turns the player audio-only. The sound still comes from the movie, so timing stays exact.
+- **Hide video** turns the player audio-only. The sound still comes from the movie, so timing stays exact. Not available for YouTube.
 - **Hide translation** hides your language everywhere, for listening practice.
 
 Your layout, panel sizes, and video choice are remembered.
@@ -133,12 +133,12 @@ Your layout, panel sizes, and video choice are remembered.
 
 Double Take cards play their audio clip like any Anki card. On the desktop, two buttons appear under each Double Take card during review:
 
-- **Watch the moment** plays the card's line from the movie in a small video window. The window stays on top and reopens where you last left it. It doesn't take keyboard focus, so your review shortcuts keep working.
+- **Watch the moment** plays the card's line from the movie in a small video window. The window stays on top and reopens where you last left it. It doesn't take keyboard focus, so your review shortcuts keep working. YouTube lines play in the browser player tab instead.
 - **Open in Scene Player** opens the card's scene with that line selected and playing.
 
 Only one of the two is open at a time; opening one closes the other. Whichever is open **follows your reviews**: when the next card appears, it plays that card's line. The Scene Player follows cards from the scene it has open.
 
-To have the video window open on every card automatically, turn on `review_video_autoplay` (see Settings).
+To have the video window (or the browser player tab, for YouTube) open on every card automatically, turn on `review_video_autoplay` (see Settings).
 
 ### On your phone
 
@@ -150,22 +150,24 @@ If you make lines into flashcards outside the Scene Player, for example by unsus
 
 ## Using YouTube videos
 
-Paste a YouTube link, like `https://www.youtube.com/watch?v=VIDEO_ID`, into the movie field of the import window. Double Take plays the video through YouTube's own embedded player, so nothing is downloaded.
+Paste a YouTube link, like `https://www.youtube.com/watch?v=VIDEO_ID`, into the movie field of the import window. YouTube lines play in your web browser, through YouTube's own player, so nothing is downloaded.
 
 1. Write or get an .srt file with your lines, timed to the video. End each line with a period, or lines close together may be joined into one card.
 2. Open **Tools → Double Take: Import movie…** and paste the link.
 3. Choose the subtitle files with **Browse…** (automatic detection only works for files), check the deck name, and click **Import**.
 
-The Scene Player and **Watch the moment** then play each line from YouTube.
+**Playing lines:** The first time you play a YouTube line, Double Take opens a player tab in your default browser. Click **Start playback** once (browsers require a click before playing sound). After that, every line you play in the Scene Player or with **Watch the moment** plays in that same tab. Put your browser beside Anki to see both.
+
+If you close the tab, the next line opens a new one. You can also click **Open player** in the Scene Player.
 
 **Not just for languages.** Each subtitle line can be anything you want to remember from a video: a dance move, a martial arts technique, a chess opening. Write a description as the subtitle text and the name in the translation file, then use **Hide translation** to quiz yourself.
 
+**How it works:** Double Take runs a small server inside Anki that only your own computer can reach. It starts when you first play a YouTube line and stops when you close Anki.
+
 **Limits:**
-- Needs an internet connection.
+- Needs an internet connection and a web browser.
 - No audio clips, so YouTube cards don't play anything on AnkiMobile or AnkiDroid.
 - Lines stop working if the video is removed or its owner turns off embedding.
-- **Hide video** isn't available for YouTube.
-- After you click inside the YouTube player, keyboard shortcuts go to YouTube. Click anywhere else in the Scene Player to use them again.
 
 ## No subtitles? Use Subtitle Edit
 
@@ -203,7 +205,7 @@ Open **Tools → Add-ons**, select Double Take, and click **Config**. Most setti
 | `last_language` | `"es"` | The movie language selected last time. Set by the import window. |
 | `start_suspended` | `true` | Imported lines stay out of reviews until you save them. Set to `false` to get every line as a card. |
 | `clips_for_saved_only` | `true` | Cut audio clips only for saved lines. Applies when `start_suspended` is on. |
-| `review_video_autoplay` | `false` | Open the video window and play the moment on every Double Take card. |
+| `review_video_autoplay` | `false` | Open the video window, or the browser player tab for YouTube, and play the moment on every Double Take card. |
 | `player_layout` | `"corner"` | Scene Player layout: `"corner"` or `"stacked"` (wide video). |
 | `show_video` | `true` | Show the video in the Scene Player, or play audio only. |
 | `split_x`, `split_y` | `65`, `55` | Scene Player panel sizes, in percent. Set by dragging the handles. |
@@ -234,7 +236,8 @@ This section is general information, not legal advice.
 | Every line appears twice | The movie was imported twice. Delete the extra deck. |
 | Chinese text turns into nonsense characters | Pick the right Chinese option when importing: Chinese, simplified or Chinese, traditional. Older subtitle files use a different encoding for each. |
 | A YouTube video says it's unavailable | The video was removed, made private, or its owner turned off embedding. These lines can't play anymore. |
-| Keyboard shortcuts stop working in the Scene Player | You clicked inside the YouTube player. Click anywhere else in the window. |
+| The player tab says "Click Start playback" | Click the button once. Browsers don't allow a page to play sound until you've clicked it. |
+| The player tab says "Disconnected" | Anki was closed or the profile was switched. Play a line in Anki and a new tab opens. |
 
 ## Contributing
 
@@ -283,7 +286,8 @@ On macOS or Linux, use `python3.13 -m venv .venv` and `source .venv/bin/activate
 | `ratings.py` | Status tags for understood and missed lines. |
 | `importer.py`, `import_dialog.py` | The import window and creating notes. |
 | `notetype.py` | The Double Take note type and card template. |
-| `scene_player.py`, `web/` | The Scene Player window and its HTML, CSS, and JavaScript. |
+| `scene_player.py`, `web/player.*` | The Scene Player window and its HTML, CSS, and JavaScript. |
+| `companion.py`, `web/companion.html`, `web/youtube.js` | The local server and browser page that play YouTube lines. |
 | `video.py` | Plays one line of a movie at a time with Qt Multimedia. |
 | `review.py` | Buttons, the video window, and following reviews. |
 | `movies.py`, `clips.py` | Finding movie files and cutting missing clips. |

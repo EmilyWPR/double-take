@@ -1,19 +1,19 @@
 import html
-import json
 
 from anki.cards import Card
 from aqt import gui_hooks, mw
 from aqt.qt import QDialog, Qt, QVBoxLayout
 from aqt.reviewer import Reviewer
-from aqt.sound import av_player
+from aqt.sound import AVTag, SoundOrVideoTag, av_player
 from aqt.utils import restoreGeom, saveGeom, tooltip
-from aqt.webview import AnkiWebView
 
 from . import scene_player
+from .companion import (is_browser_connected, notify_browser, play_message,
+                        send_to_browser)
 from .movies import resolve_movie
 from .notetype import NOTETYPE_NAME
 from .video import ClipVideo
-from .youtube import embed_url, video_id_from_ref
+from .youtube import video_id_from_ref
 
 ADDON = mw.addonManager.addonFromModule(__name__)
 
@@ -34,26 +34,7 @@ def is_movie_card(card: Card) -> bool:
     return card.note_type()["name"] == NOTETYPE_NAME
 
 
-YOUTUBE_PAGE = """
-<style>
-  html, body { margin: 0; height: 100%; overflow: hidden; background: #000; }
-  iframe { display: block; width: 100%; height: 100%; border: 0; }
-</style>
-<script>
-  function clearMoment() { document.querySelector("iframe")?.remove(); }
-  function showMoment(url) {
-    clearMoment();
-    const frame = document.createElement("iframe");
-    frame.allow = "autoplay; encrypted-media";
-    frame.allowFullscreen = true;
-    frame.src = url;
-    document.body.append(frame);
-  }
-</script>
-"""
-
-
-# ---------- The floating video windows ----------
+# ---------- The floating video window ----------
 
 class MomentWindow(QDialog):
     def __init__(self) -> None:
@@ -85,80 +66,47 @@ class MomentWindow(QDialog):
         super().closeEvent(event)
 
 
-class YouTubeMomentWindow(QDialog):
-    """Like MomentWindow, but plays the moment in YouTube's embedded player."""
-
-    def __init__(self) -> None:
-        super().__init__(mw)
-        self.setWindowTitle("Double Take – Moment")
-        self.setWindowFlag(Qt.WindowType.WindowStaysOnTopHint)
-        self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)  # see MomentWindow
-
-        self.web = AnkiWebView(parent=self, title="doubletake_youtube_moment")
-        self.web.setPlaybackRequiresGesture(False)   # let the video start by itself
-        self.web.stdHtml(YOUTUBE_PAGE, context=self)
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.addWidget(self.web)
-
-        self.resize(480, 270)
-        restoreGeom(self, "doubletake_youtube_moment")
-
-    def play(self, video_id: str, start: float, end: float) -> None:
-        self.show()
-        self.web.eval(f"showMoment({json.dumps(embed_url(video_id, start, end))});")
-
-    def reject(self) -> None:
-        """Runs when the window closes, including with Esc (which skips closeEvent)."""
-        saveGeom(self, "doubletake_youtube_moment")
-        self.web.eval("clearMoment();")   # closing only hides the page, so stop the video
-        super().reject()
-
-
-# At most one of these is open at a time
 _window: MomentWindow | None = None
-_youtube_window: YouTubeMomentWindow | None = None
+
+
+def youtube_id_of(card: Card) -> str | None:
+    """The video ID if this is one of our YouTube cards, otherwise None."""
+    if not is_movie_card(card):
+        return None
+    return video_id_from_ref(html.unescape(card.note()["MediaFile"]))
+
+
+def play_in_browser(card: Card, video_id: str) -> None:
+    close_moment()
+    av_player.stop_and_clear_queue()
+    note = card.note()
+    send_to_browser(play_message(video_id, float(note["Start"] or 0), float(note["End"] or 0),
+                                 mw.col.decks.name(card.current_deck_id())))
 
 
 def play_moment(card: Card) -> None:
-    global _window, _youtube_window
-    note = card.note()
-    media = html.unescape(note["MediaFile"])
-    start, end = float(note["Start"] or 0), float(note["End"] or 0)
-
-    video_id = video_id_from_ref(media)
+    global _window
+    video_id = youtube_id_of(card)
     if video_id:
         scene_player.close_player()
-        if _window:
-            _window.close()
-        if _youtube_window is None:
-            _youtube_window = YouTubeMomentWindow()
-        av_player.stop_and_clear_queue()
-        _youtube_window.play(video_id, start, end)
+        play_in_browser(card, video_id)
         return
 
-    path = resolve_movie(media)
+    note = card.note()
+    path = resolve_movie(html.unescape(note["MediaFile"]))
     if not path:
         tooltip("No movie file for this card.")
         return
     scene_player.close_player()
-    if _youtube_window:
-        _youtube_window.close()
     if _window is None:
         _window = MomentWindow()
     av_player.stop_and_clear_queue()  # don't play the audio clip and the movie at once
-    _window.play(path, start, end)
+    _window.play(path, float(note["Start"] or 0), float(note["End"] or 0))
 
 
 def close_moment() -> None:
-    for window in (_window, _youtube_window):
-        if window:
-            window.close()
-
-
-def is_moment_open() -> bool:
-    return any(window is not None and window.isVisible()
-               for window in (_window, _youtube_window))
+    if _window:
+        _window.close()
 
 
 def open_scene_for(card: Card) -> None:
@@ -194,6 +142,9 @@ def on_js_message(handled: tuple[bool, object], message: str, context: object):
 
 def on_show_question(card: Card) -> None:
     """Hook: whichever viewer is open follows the review."""
+    video_id = youtube_id_of(card)
+    if not video_id:
+        notify_browser({"type": "stop"})   # the browser may still be on the last card's line
     if not is_movie_card(card):
         return
 
@@ -202,16 +153,34 @@ def on_show_question(card: Card) -> None:
         if scene_player._player.has_note(card.nid):
             av_player.stop_and_clear_queue()
             scene_player._player.go_to_note(card.nid)
-        return   # never open the video window on top of the Scene Player
+            return
+        if not video_id:
+            return   # never open the video window on top of the Scene Player
 
-    # 2. Video window open, or autoplay turned on: play this card's moment
+    # 2. This card's viewer is open, or autoplay turned on: play this card's moment
     config = mw.addonManager.getConfig(ADDON) or {}
-    if is_moment_open() or config.get("review_video_autoplay"):
+    autoplay = config.get("review_video_autoplay")
+    if video_id:
+        if is_browser_connected() or autoplay:
+            play_in_browser(card, video_id)
+    elif (_window is not None and _window.isVisible()) or autoplay:
         play_moment(card)
+
+
+def on_sound(tag: AVTag) -> None:
+    """Hook: any sound file (a scene's clip, a card's audio) pauses the browser."""
+    if isinstance(tag, SoundOrVideoTag):
+        notify_browser({"type": "stop"})
+
+
+def on_reviews_end() -> None:
+    close_moment()
+    notify_browser({"type": "stop"})
 
 
 def setup_review_hooks() -> None:
     gui_hooks.card_will_show.append(add_buttons)
     gui_hooks.webview_did_receive_js_message.append(on_js_message)
     gui_hooks.reviewer_did_show_question.append(on_show_question)
-    gui_hooks.reviewer_will_end.append(close_moment)
+    gui_hooks.reviewer_will_end.append(on_reviews_end)
+    gui_hooks.av_player_will_play.append(on_sound)
