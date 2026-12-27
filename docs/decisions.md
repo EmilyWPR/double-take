@@ -27,7 +27,7 @@ start/end parameters and a player created with the IFrame Player API
 played inside an AnkiWebView.
 
 **Decision:** A YouTube link can be the media for an import. Notes store
-"youtube:<id>" in MediaFile. The Scene Player creates one IFrame API
+`youtube:<id>` in MediaFile. The Scene Player creates one IFrame API
 player in #video-slot and controls it from JavaScript; "Watch the moment"
 shows an embed iframe built by youtube.embed_url().
 
@@ -63,7 +63,7 @@ commands with Server-Sent Events. The Scene Player and reviews send
 
 **Security:** The server listens only on 127.0.0.1, starts when first
 needed, and stops when the profile closes. Every request needs a random
-token and a Host header of exactly 127.0.0.1:<port> (against DNS
+token and a Host header of exactly `127.0.0.1:<port>` (against DNS
 rebinding). Only a fixed list of files is served. Messages only go from
 Anki to the page.
 
