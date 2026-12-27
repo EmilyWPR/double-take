@@ -150,7 +150,8 @@ def test_closed_page_is_noticed_when_sending(server):
 def test_closed_page_is_removed_without_sending(server):
     with event_stream(server):
         assert server.connected_count == 1
-    wait_until(lambda: server.connected_count == 0)
+    # Look at the list itself: connected_count would drop closed pages on its own
+    wait_until(lambda: not server._clients)
 
 
 def test_stop_ends_streams_and_can_be_called_twice(server):
@@ -167,23 +168,63 @@ def test_start_twice_keeps_the_same_server(server):
     assert server.url == url
 
 
-def test_send_to_browser_opens_one_tab(monkeypatch):
-    opened = []
+@pytest.fixture
+def opened(monkeypatch):
+    """The links the shared server opened, without opening a real browser."""
+    links = []
     fake = types.ModuleType("aqt.utils")
-    fake.openLink = opened.append
+    fake.openLink = links.append
     monkeypatch.setitem(sys.modules, "aqt.utils", fake)
-    try:
-        companion.send_to_browser({"n": 1})
-        companion.send_to_browser({"n": 2})   # the first tab is still loading
-        shared = companion.get_server()
-        assert opened == [shared.url]
-        with event_stream(shared) as stream:
-            assert read_message(stream) == {"n": 2}
-            companion.send_to_browser({"n": 3})
-            assert read_message(stream) == {"n": 3}
+    yield links
+    companion.shutdown()
+    companion.shutdown()   # safe to call twice
+
+
+def test_send_to_browser_opens_one_tab(opened):
+    companion.send_to_browser({"n": 1})
+    companion.send_to_browser({"n": 2})   # the first tab is still loading
+    shared = companion.get_server()
+    assert opened == [shared.url]
+    with event_stream(shared) as stream:
+        assert read_message(stream) == {"n": 2}
+        companion.send_to_browser({"n": 3})
+        assert read_message(stream) == {"n": 3}
+    assert len(opened) == 1
+    companion.send_to_browser({"n": 4})   # that tab connected and was closed again
+    assert len(opened) == 2
+
+
+def test_open_browser_player_opens_only_when_needed(opened):
+    companion.open_browser_player()
+    companion.open_browser_player()       # the first tab is still loading
+    companion.send_to_browser({"n": 1})   # shares the same rule
+    assert len(opened) == 1
+    with event_stream(companion.get_server()) as stream:
+        assert read_message(stream) == {"n": 1}
+        companion.open_browser_player()   # already connected
         assert len(opened) == 1
-        companion.send_to_browser({"n": 4})   # that tab connected and was closed again
-        assert len(opened) == 2
-    finally:
-        companion.shutdown()
-        companion.shutdown()
+
+
+def test_notify_browser_never_starts_or_opens_anything(opened):
+    companion.notify_browser({"type": "stop"})
+    assert companion._shared is None
+    assert not companion.is_browser_connected()
+    assert opened == []
+
+
+def test_notify_browser_reaches_only_a_connected_page(opened):
+    shared = companion.get_server()
+    companion.notify_browser({"n": 1})    # nobody is listening, so it's lost
+    with event_stream(shared) as stream:
+        assert companion.is_browser_connected()
+        companion.notify_browser({"n": 2})
+        assert read_message(stream) == {"n": 2}
+    assert opened == []
+
+
+def test_notify_browser_cancels_a_waiting_line(opened):
+    companion.send_to_browser({"n": 1})
+    companion.notify_browser({"type": "stop"})
+    with event_stream(companion.get_server()) as stream:
+        companion.send_to_browser({"n": 2})
+        assert read_message(stream) == {"n": 2}

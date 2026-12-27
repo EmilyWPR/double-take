@@ -13,7 +13,9 @@ from aqt.webview import AnkiWebView
 from aqt.operations import QueryOp
 
 from .clips import cut_clip_for_note
-from .media import PAD, find_ffmpeg
+from .companion import (notify_browser, open_browser_player, play_message,
+                        send_to_browser)
+from .media import find_ffmpeg
 from .movies import is_audio_only, resolve_movie
 
 from .notetype import NOTETYPE_NAME
@@ -36,6 +38,7 @@ BODY = """
     <h1 id="title"></h1>
     <div class="header-right">
       <span id="progress"></span>
+      <button id="open-player">Open player</button>
       <button id="layout">Wide video</button>
       <button id="video-toggle">Hide video</button>
       <button id="toggle">Hide translation</button>
@@ -46,7 +49,6 @@ BODY = """
     <div id="gutter-x" class="gutter"></div>
     <div id="gutter-y" class="gutter"></div>
     <section id="now">
-      <div id="message" role="status"></div>
       <div id="line-number"></div>
       <div id="sentence"></div>
       <div id="translation"></div>
@@ -99,14 +101,13 @@ class ScenePlayer(QDialog):
         super().__init__(mw)
         self.setWindowTitle(f"Double Take – {deck_name}")
         self.resize(1200, 800)
+        self.deck_name = deck_name
         self.lines = lines
         self.movie_path = movie_path
-        self.youtube_id = youtube_id   # played by JavaScript, not from here
+        self.youtube_id = youtube_id   # set for YouTube decks, which play in the browser
 
         self.web = AnkiWebView(parent=self, title="doubletake_scene_player")
         self.web.set_bridge_command(self.on_bridge_cmd, self)
-        if youtube_id:
-            self.web.setPlaybackRequiresGesture(False)   # let JavaScript start the video
 
         # The video is a child of the web view, so it floats on top of the page
         self.video: ClipVideo | None = None
@@ -120,18 +121,15 @@ class ScenePlayer(QDialog):
         layout.addWidget(self.web)
 
         base = f"/_addons/{ADDON}/web"
-        self.web.stdHtml(BODY, css=[f"{base}/player.css"],
-                         js=[f"{base}/youtube.js", f"{base}/player.js"],
+        self.web.stdHtml(BODY, css=[f"{base}/player.css"], js=[f"{base}/player.js"],
                          context=self)
         
         config = mw.addonManager.getConfig(ADDON) or {}
         payload = {
             "title": deck_name,
             "lines": lines,
-            "hasVideo": youtube_id is not None or (
-                movie_path is not None and not is_audio_only(movie_path)),
-            "youtubeId": youtube_id,
-            "pad": PAD,
+            "hasVideo": movie_path is not None and not is_audio_only(movie_path),
+            "isYouTube": youtube_id is not None,
             "layout": config.get("player_layout", "corner"),
             "startId": start_note_id,
             "autoplay": start_note_id is not None,
@@ -158,12 +156,19 @@ class ScenePlayer(QDialog):
         if kind == "showvideo":   # "showvideo:1"
             save_setting("show_video", parts[1] == "1")
             return
+        if kind == "openplayer":
+            open_browser_player()
+            return
 
         index = int(parts[1])
         line = self.lines[index]
 
         if kind == "play":
-            if self.video:
+            if self.youtube_id:
+                send_to_browser(play_message(self.youtube_id, line["start"], line["end"],
+                                             self.deck_name))
+            # Local playback pauses the browser itself (see video.py and review.py)
+            elif self.video:
                 self.video.play_line(line["start"], line["end"])
             elif line["audio"]:
                 av_player.play_file(line["audio"])
@@ -222,9 +227,12 @@ class ScenePlayer(QDialog):
         av_player.stop_and_clear_queue()  # don't keep playing after the window closes
         if self.video:
             self.video.stop()
-        if self.youtube_id:
-            self.web.eval("stopYouTube();")   # closing only hides the page
         super().closeEvent(event)
+
+    def reject(self) -> None:
+        """Runs however the window is closed, including with Esc (which can skip closeEvent)."""
+        notify_browser({"type": "stop"})
+        super().reject()
 
     def has_note(self, note_id: int) -> bool:
         return any(line["id"] == note_id for line in self.lines)

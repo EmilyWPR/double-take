@@ -51,8 +51,7 @@
       youtube?.destroy();
       showMessage("");
       currentId = message.videoId;
-      youtube = DTYouTube.create(byId("player"), currentId, message.pad, showMessage,
-                                 { lateLines: true });
+      youtube = DTYouTube.create(byId("player"), currentId, message.pad, showMessage);
     }
     youtube.playLine(message.start, message.end);
   }

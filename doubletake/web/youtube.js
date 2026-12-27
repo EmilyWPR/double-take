@@ -1,15 +1,10 @@
 // Plays one line of a YouTube video at a time, and recovers when playback fails.
-// Used by the Scene Player and by the "Watch the moment" window.
+// Used by companion.html, in the user's browser.
 window.DTYouTube = (() => {
   const START_TIMEOUT = 8000;  // ms a line may take to start before we retry
   const RETRY_DELAY = 1000;    // ms between a failure and the next try
   const MAX_RETRIES = 3;       // per playLine request
   const HTML5_ERROR = 5;       // playback error; a new player may get past it
-
-  // YouTube often sends a player only about the first minute of a video, and trying
-  // again rarely helps. Lines starting after this many seconds get one try, with the
-  // "Open on YouTube" button shown right away.
-  const EARLY_LIMIT = 45;
 
   let apiPromise = null;
 
@@ -48,7 +43,6 @@ window.DTYouTube = (() => {
   }
 
   // Show a message in an element, with an "Open on YouTube" button if there's a url.
-  // Anki opens the link in the user's browser.
   function showMessage(element, text, url) {
     element.textContent = text;
     if (!url) return;
@@ -62,9 +56,7 @@ window.DTYouTube = (() => {
 
   // onMessage(text, url) gets plain text to show next to (never on top of) the player,
   // or "" to clear it. url is a YouTube page to offer with it, or undefined.
-  // Set options.lateLines in a normal browser, where lines past EARLY_LIMIT are
-  // treated like any other.
-  function create(container, videoId, pad, onMessage, options = {}) {
+  function create(container, videoId, pad, onMessage) {
     let player = null;
     let current = null;     // identifies the player whose events count
     let ready = false;
@@ -72,7 +64,6 @@ window.DTYouTube = (() => {
     let destroyed = false;
     let blocked = null;     // {message, removed} for a permanent error, once there is one
     let stuck = false;      // it failed to play a line; only a new player can recover
-    let playsLate = false;  // it has played a line past EARLY_LIMIT, so others will work too
 
     // The current line
     let line = null;        // {from, stopAt} in seconds, or null when there's nothing to play
@@ -127,7 +118,6 @@ window.DTYouTube = (() => {
       ready = false;
       state = null;
       stuck = false;
-      playsLate = false;
     }
 
     function onReady() {
@@ -172,17 +162,8 @@ window.DTYouTube = (() => {
       line = { from, stopAt: end + pad };
       retries = 0;
       gaveUp = false;
-      if (isLate() && !playsLate) {
-        onMessage("YouTube often can't play lines after the first minute here.",
-                  watchUrl(videoId, from));
-      } else {
-        onMessage("");
-      }
+      onMessage("");
       startLine();
-    }
-
-    function isLate() {
-      return !options.lateLines && line.from > EARLY_LIMIT;
     }
 
     function startLine() {
@@ -204,7 +185,7 @@ window.DTYouTube = (() => {
       if (retryTimer) return;  // already waiting to try again
       clearTimers();
       stuck = true;
-      if (isLate() || retries >= MAX_RETRIES) {
+      if (retries >= MAX_RETRIES) {
         // Keep the line, so that if the video starts late it still stops at the end
         gaveUp = true;
         onMessage("YouTube couldn't play this line. Press Replay to try again.",
@@ -220,7 +201,6 @@ window.DTYouTube = (() => {
     function lineStarted() {
       started = true;
       stuck = false;
-      if (line && isLate()) playsLate = true;
       clearTimers();
       onMessage("");
     }

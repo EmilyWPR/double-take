@@ -198,18 +198,24 @@ class CompanionServer:
     @property
     def connected_count(self) -> int:
         with self._lock:
+            self._drop_closed()
             return len(self._clients)
 
-    def send(self, message: dict) -> bool:
+    def send(self, message: dict, keep: bool = True) -> bool:
         """Send to every connected page. With none, keep the message for the next page
-        and return False."""
+        (unless keep is False) and return False. Any older waiting message is dropped."""
         data = json.dumps(message)
         with self._lock:
-            self._clients = [c for c in self._clients if not c.is_closed()]
+            self._drop_closed()
             for client in self._clients:
                 client.messages.put(data)
-            self._pending = None if self._clients else (data, time.monotonic())
+            waiting = keep and not self._clients
+            self._pending = (data, time.monotonic()) if waiting else None
             return bool(self._clients)
+
+    def _drop_closed(self) -> None:
+        """Forget pages that went away. Call with the lock held."""
+        self._clients = [c for c in self._clients if not c.is_closed()]
 
     # ---------- Called by request threads ----------
 
@@ -248,15 +254,38 @@ def get_server() -> CompanionServer:
 
 def send_to_browser(message: dict) -> None:
     """Send a message to the browser tab, opening one if needed. Call on the main thread."""
-    global _opened_at
     server = get_server()
-    if server.send(message):
-        return
+    if not server.send(message):
+        _open_tab(server)   # it gets the message when it connects
+
+
+def open_browser_player() -> None:
+    """Open the browser tab, unless one is already connected. Call on the main thread."""
+    server = get_server()
+    if not server.connected_count:
+        _open_tab(server)
+
+
+def notify_browser(message: dict) -> None:
+    """Send a message only if a tab is connected: never opens one or starts the server.
+
+    A line still waiting for a tab to load is dropped, so a "stop" also cancels it.
+    """
+    if _shared:
+        _shared.send(message, keep=False)
+
+
+def is_browser_connected() -> bool:
+    return _shared is not None and _shared.connected_count > 0
+
+
+def _open_tab(server: CompanionServer) -> None:
+    global _opened_at
     now = time.monotonic()
     if _opened_at is not None and now - _opened_at < OPEN_GRACE:
         still_loading = server.last_connected is None or server.last_connected < _opened_at
         if still_loading:
-            return   # that tab gets the message when it connects
+            return
     from aqt.utils import openLink   # imported here so tests don't need Anki
     _opened_at = now
     openLink(server.url)

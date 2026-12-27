@@ -6,19 +6,17 @@ let hasVideo = false;
 let videoOn = true;
 let sizes = { x: 65, y: 55 };  // left column width and video height, in percent
 
-let youtube = null;  // plays the lines in YouTube mode (see youtube.js); null for local files
-
 // Called from Python with the scene's data
 function loadScene(data) {
   lines = data.lines;
   hasVideo = data.hasVideo;
-  // YouTube mode has no Hide video button, so a saved "hidden" must not apply there
-  videoOn = data.showVideo || Boolean(data.youtubeId);
+  videoOn = data.showVideo;
   layout = data.layout || "corner";
   sizes = data.sizes || sizes;
   const start = lines.findIndex((l) => l.id === data.startId);
   current = start >= 0 ? start : 0;
   document.getElementById("title").textContent = data.title;
+  document.getElementById("app").classList.toggle("youtube", data.isYouTube);
 
   applySizes();
   applyLayout();
@@ -28,20 +26,7 @@ function loadScene(data) {
   new ResizeObserver(reportVideoRect).observe(document.getElementById("video-slot"));
   window.addEventListener("resize", reportVideoRect);
 
-  if (data.youtubeId) setupYouTube(data.youtubeId, data.pad);
   if (data.autoplay) select(current);  // opened from a card: play its line right away
-}
-
-function setupYouTube(videoId, pad) {
-  document.getElementById("app").classList.add("youtube");
-  const message = document.getElementById("message");
-  youtube = DTYouTube.create(document.getElementById("video-slot"), videoId, pad,
-                             (text, url) => DTYouTube.showMessage(message, text, url));
-}
-
-// Called from Python when the window closes
-function stopYouTube() {
-  youtube?.stop();
 }
 
 function applyLayout() {
@@ -160,8 +145,7 @@ function render() {
 function select(i) {
   current = Math.max(0, Math.min(i, lines.length - 1));
   render();
-  if (youtube) youtube.playLine(lines[current].start, lines[current].end);
-  else pycmd(`play:${current}`);  // ask Python to play this line's clip
+  pycmd(`play:${current}`);  // ask Python to play this line's clip
 }
 
 function rate(status) {
@@ -201,6 +185,7 @@ document.addEventListener("click", (event) => {
   if (id === "got") rate("got");
   if (id === "save") toggleSave();
   if (id === "continue") select(current + 1);
+  if (id === "open-player") pycmd("openplayer");  // YouTube plays in the browser
   if (id === "layout") {
     layout = layout === "corner" ? "stacked" : "corner";
     applyLayout();

@@ -3,6 +3,7 @@ from aqt.utils import qconnect, showWarning
 from PyQt6.QtMultimedia import QAudioOutput, QMediaPlayer
 from PyQt6.QtMultimediaWidgets import QVideoWidget
 
+from .companion import notify_browser
 from .media import clip_range_ms
 
 READY = (QMediaPlayer.MediaStatus.LoadedMedia, QMediaPlayer.MediaStatus.BufferedMedia)
@@ -31,6 +32,7 @@ class ClipVideo(QVideoWidget):
         self.player.setSource(QUrl.fromLocalFile(path))
 
     def play_line(self, start: float, end: float) -> None:
+        notify_browser({"type": "stop"})  # don't play over a YouTube line in the browser
         start_ms, end_ms = clip_range_ms(start, end)
         if not self.loaded:
             self.pending = (start_ms, end_ms)  # remember it for when loading finishes
